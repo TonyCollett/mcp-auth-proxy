@@ -28,6 +28,8 @@ jobs:
         run: go test -v -coverprofile=coverage.out ./...
 
       - name: Upload coverage to Codecov
+        # Upstream-only: forks have no CODECOV_TOKEN.
+        if: github.repository == 'sigbit/mcp-auth-proxy'
         uses: codecov/codecov-action@v6
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

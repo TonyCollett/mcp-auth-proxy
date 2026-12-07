@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   release:
+    # Upstream-only: needs sigbit's credentials/setup, so skip it in forks.
+    if: github.repository == 'sigbit/mcp-auth-proxy'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/create-github-app-token@v3
