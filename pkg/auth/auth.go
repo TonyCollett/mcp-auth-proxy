@@ -119,6 +119,7 @@ func (a *AuthRouter) SetupRoutes(router gin.IRouter) {
 				return
 			}
 			if !ok {
+				a.logDenial(provider, user, userInfo)
 				a.renderUnauthorized(c, user, provider.Name())
 				return
 			}
@@ -282,6 +283,22 @@ func (a *AuthRouter) renderLogin(c *gin.Context, passwordError string) {
 		c.AbortWithError(http.StatusInternalServerError, err)
 		return
 	}
+}
+
+// logDenial records who was refused after a successful IdP login, and, for
+// providers that can explain it, which of their rules the user failed.
+func (a *AuthRouter) logDenial(provider Provider, userID string, userInfo map[string]any) {
+	if a.logger == nil {
+		return
+	}
+	fields := []zap.Field{
+		zap.String("provider", provider.Name()),
+		zap.String("user", userID),
+	}
+	if e, ok := provider.(DenialExplainer); ok {
+		fields = append(fields, e.DenialFields(userInfo)...)
+	}
+	a.logger.Warn("user authenticated but not authorized", fields...)
 }
 
 func (a *AuthRouter) renderUnauthorized(c *gin.Context, userID, providerName string) {

@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gobwas/glob"
 	"github.com/mattn/go-jsonpointer"
+	"go.uber.org/zap"
 	"golang.org/x/oauth2"
 )
 
@@ -266,4 +267,43 @@ func matchAttributeGlob(attrValue any, globs []glob.Glob) bool {
 		}
 	}
 	return false
+}
+
+// DenialFields reports, for every attribute the allow rules check, the value
+// the IdP sent (nil when absent) and the values the rules required. A typical
+// failure is a group whose name differs from the configured one (say
+// mcp-users vs mcp_users), which this makes visible in one log line.
+func (p *oidcProvider) DenialFields(userInfo map[string]any) []zap.Field {
+	received := map[string]any{}
+	record := func(key string) {
+		v, err := jsonpointer.Get(userInfo, key)
+		if err != nil {
+			v = nil
+		}
+		received[key] = v
+	}
+	for key := range p.allowedAttributes {
+		record(key)
+	}
+	for key := range p.allowedAttributesGlob {
+		record(key)
+	}
+	fields := []zap.Field{
+		zap.Int("allowed_users_rules", len(p.allowedUsers)+len(p.allowedUsersGlob)),
+	}
+	if len(received) > 0 {
+		fields = append(fields,
+			zap.Any("received_attributes", received),
+			zap.Any("required_attributes", p.allowedAttributes),
+		)
+	}
+	if len(p.allowedAttributesGlob) > 0 {
+		keys := make([]string, 0, len(p.allowedAttributesGlob))
+		for key := range p.allowedAttributesGlob {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		fields = append(fields, zap.Strings("glob_attribute_keys", keys))
+	}
+	return fields
 }
